@@ -133,7 +133,7 @@ public class BotListener extends ListenerAdapter
                 {{
                     put("{name}", event.getAuthor().getName());
                     put("{displayName}", event.getAuthor().getName());
-                    put("{msg}", Util.stripAllColor(event.getMessage().getContentStripped()));
+                    put("{msg}", Util.stripAllColor(Util.stripMarkdown(event.getMessage().getContentDisplay())));
                 }});
 
                 MessageReference msgRef = event.getMessage().getMessageReference();

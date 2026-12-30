@@ -18,7 +18,8 @@ public class BotLinkCommand extends BotCommand
     @Override
     public void execute(MessageReceivedEvent event)
     {
-        String[] args = event.getMessage().getContentStripped().split(" ");
+        // must be raw: stripped content treats underscores in usernames as markdown (Xx_CatSlime_xX -> XxCatSlimexX)
+        String[] args = event.getMessage().getContentRaw().split(" ");
 
         if (args.length-1 < 1)
         {
@@ -28,7 +29,7 @@ public class BotLinkCommand extends BotCommand
 
         DiscordLinkHandler linkHandler = Bridgecord.getInstance().getLinkHandler();
 
-        String targetLinkName = args[1];
+        String targetLinkName = cleanUsername(args[1]);
 
         if (args.length-1 == 2) // attempting staff override link
         {
@@ -46,7 +47,7 @@ public class BotLinkCommand extends BotCommand
 
             if (args[1].equalsIgnoreCase("status")) // attempting to check link status
             {
-                targetLinkName = args[2]; // bump username arg up a slot
+                targetLinkName = cleanUsername(args[2]); // bump username arg up a slot
                 boolean isLinked = linkHandler.isAccountLinked(targetLinkName);
                 String status = "**" + (isLinked ? "LINKED" : "NOT LINKED") + "**";
                 respond(event.getMessage(), "The username you provided is: " + status, getConfig().shouldReply());
@@ -83,5 +84,14 @@ public class BotLinkCommand extends BotCommand
             respond(event.getMessage(), "Error: " + ex.getMessage(), getConfig().shouldReply());
             ex.printStackTrace(System.err);
         }
+    }
+
+    /**
+     * Removes markdown characters that can't be part of a username (including escapes, e.g. "Xx\_CatSlime\_xX").
+     * Underscores are valid in usernames, so they are always kept.
+     */
+    private String cleanUsername(String input)
+    {
+        return input.replaceAll("[\\\\`*~|]", "");
     }
 }

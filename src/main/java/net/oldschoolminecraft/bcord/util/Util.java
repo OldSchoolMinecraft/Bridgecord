@@ -1,6 +1,7 @@
 package net.oldschoolminecraft.bcord.util;
 
 import com.google.gson.Gson;
+import net.dv8tion.jda.api.utils.MarkdownSanitizer;
 import net.oldschoolminecraft.bcord.Bridgecord;
 import net.oldschoolminecraft.bcord.auth.*;
 import org.bukkit.ChatColor;
@@ -11,11 +12,20 @@ import java.io.FileWriter;
 import java.io.IOException;
 import java.nio.file.AccessDeniedException;
 import java.util.*;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 public class Util
 {
     private static Random rng = new Random();
     private static Gson gson = new Gson();
+
+    // stands in for underscores that must survive markdown stripping (private use character, never typed normally)
+    private static final char KEPT_UNDERSCORE = '\uE000';
+    // code, links and escaped underscores: nothing in these is underscore formatting
+    private static final Pattern LITERAL_UNDERSCORES = Pattern.compile("```.*?```|`[^`]+`|https?://\\S+|\\\\_", Pattern.DOTALL);
+    // _italic_, __underline__ and ___both___, but only around whole words, so Xx_CatSlime_xX is not a match
+    private static final Pattern UNDERSCORE_FORMATTING = Pattern.compile("(?<![A-Za-z0-9_])(_{1,3})(?=[^\\s_])(.+?)(?<=[^\\s_])\\1(?![A-Za-z0-9_])", Pattern.DOTALL);
 
     private static final List<AuthPluginHandler> SUPPORTED_AUTH_HANDLERS = new ArrayList<>();
 
@@ -45,6 +55,29 @@ public class Util
     public static String stripAllColor(String input)
     {
         return ChatColor.stripColor(stripUnprocessedColor(input));
+    }
+
+    /**
+     * Strips Discord markdown like JDA's getContentStripped(), but keeps underscores that are part of a word or username.
+     */
+    public static String stripMarkdown(String input)
+    {
+        if (input == null) return null;
+
+        Matcher literals = LITERAL_UNDERSCORES.matcher(input);
+        StringBuffer sb = new StringBuffer();
+        while (literals.find())
+        {
+            String literal = literals.group().equals("\\_") ? "_" : literals.group();
+            literals.appendReplacement(sb, Matcher.quoteReplacement(literal.replace('_', KEPT_UNDERSCORE)));
+        }
+        String output = literals.appendTail(sb).toString();
+
+        for (int i = 0; i < 3; i++) // repeat for nested formatting
+            output = UNDERSCORE_FORMATTING.matcher(output).replaceAll("$2");
+
+        output = MarkdownSanitizer.sanitize(output.replace('_', KEPT_UNDERSCORE));
+        return output.replace(KEPT_UNDERSCORE, '_');
     }
 
     public static AuthPluginHandler selectAuthPlugin()
