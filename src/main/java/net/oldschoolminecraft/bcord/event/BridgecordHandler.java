@@ -9,7 +9,7 @@ import com.legacyminecraft.poseidon.event.PlayerDeathEvent;
 import com.oldschoolminecraft.jp.JoinsPlus;
 import com.oldschoolminecraft.jp.Message;
 import com.oldschoolminecraft.vanish.Invisiman;
-import net.dv8tion.jda.api.entities.TextChannel;
+import net.dv8tion.jda.api.entities.channel.concrete.TextChannel;
 import net.oldschoolminecraft.bcord.Bridgecord;
 import net.oldschoolminecraft.bcord.auth.AuthPluginHandler;
 import net.oldschoolminecraft.bcord.hooks.EssUtils;
@@ -47,7 +47,7 @@ public abstract class BridgecordHandler extends PlayerListener
 
     public BridgecordHandler()
     {
-        blockedKeywords = (ArrayList<String>) config.getConfigOption("blockedKeywords");
+        blockedKeywords = config.getStringList("blockedKeywords", new ArrayList<>());
     }
 
     public void onPlayerChat(PlayerChatEvent event)
@@ -62,16 +62,22 @@ public abstract class BridgecordHandler extends PlayerListener
             if (!authHandler.isAuthorized(event.getPlayer().getName())) return;
         }
 
-        if (plugin.getEssUtils().isInstalled() && plugin.getEssUtils().getUser(event.getPlayer().getName()).isMuted())
-            return; // nope.avi
+        if (config.getBoolean("checkEssentialsMutes", true) && plugin.getEssUtils() != null && plugin.getEssUtils().isInstalled())
+        {
+            User user = plugin.getEssUtils().getUser(event.getPlayer().getName());
+            if (user != null && user.isMuted())
+                return; // nope.avi
+        }
 
         OSMPLUtils.OSMPLUser osmplUser = plugin.getOSMPLUtils().getUserData(event.getPlayer().getName());
         if (osmplUser != null && osmplUser.currentMute != null)
             return; // nope.avi
 
+        // check what Discord would receive, so color codes can't be used to split up a blocked keyword
+        String plainMessage = Util.stripAllColor(event.getMessage()).toLowerCase();
         for (String keyword : blockedKeywords)
         {
-            if (event.getMessage().contains(keyword))
+            if (plainMessage.contains(keyword.toLowerCase()))
             {
                 event.setCancelled(true);
                 event.getPlayer().sendMessage(ChatColor.RED + "Your message contains a blocked keyword!");
@@ -86,7 +92,7 @@ public abstract class BridgecordHandler extends PlayerListener
             put("{name}", Util.stripAllColor(event.getPlayer().getName()));
             put("{displayName}", Util.stripAllColor(displayName));
             put("{msg}", Util.stripAllColor(event.getMessage()));
-            if (config.getBoolean("usePEXPrefixes", false))
+            if (config.getBoolean("usePEXPrefixes", false) && plugin.getPexUtils() != null)
             {
                 put("{group}", Util.stripAllColor(plugin.getPexUtils().getFirstGroup(event.getPlayer().getName())));
                 put("{prefix}", Util.stripAllColor(plugin.getPexUtils().getWholePrefix(event.getPlayer().getName())));
@@ -100,15 +106,13 @@ public abstract class BridgecordHandler extends PlayerListener
     {
         if (DISABLED) return;
 
+        if (event.getResult() != PlayerPreLoginEvent.Result.ALLOWED) return; // already refused by another plugin, such as a ban
+
         File slock = new File(Bridgecord.getInstance().getDataFolder(), event.getName().toLowerCase() + ".slock");
-        if (slock.exists())
+        if (slock.exists() && !StaffLockHandler.getInstance().isUnlocked(event.getName()))
         {
-            if (!StaffLockHandler.getInstance().isUnlocked(event.getName()))
-            {
-                event.cancelPlayerLogin(ChatColor.RED + "This account is currently locked.");
-                return;
-            }
-            event.allow();
+            event.cancelPlayerLogin(ChatColor.RED + "This account is currently locked.");
+            return;
         }
 
         boolean autoWhitelist = config.getBoolean("autoWhitelist", false);
@@ -119,7 +123,6 @@ public abstract class BridgecordHandler extends PlayerListener
             if (offlinePlayer.isWhitelisted())
             {
                 // no need to continue with our check if they've already been whitelisted
-                event.allow();
                 return;
             }
 
@@ -138,7 +141,6 @@ public abstract class BridgecordHandler extends PlayerListener
                 {
                     // add to whitelist and allow them through
                     offlinePlayer.setWhitelisted(true);
-                    event.allow();
                     return;
                 }
 
@@ -155,12 +157,8 @@ public abstract class BridgecordHandler extends PlayerListener
         scheduler.scheduleAsyncDelayedTask(plugin, () ->
         {
             JoinsPlus jp = (JoinsPlus) Bukkit.getServer().getPluginManager().getPlugin("JoinsPlus");
-            Invisiman invisiman = (Invisiman) Bukkit.getServer().getPluginManager().getPlugin("Invisiman");
-            boolean useInvisiman = (boolean) config.getConfigOption("useInvisiman");
-            boolean invisimanInstalled = invisiman != null;
             boolean statsOnJoinLeave = (boolean) config.getConfigOption("bridgeMessageFormat.statsOnJoinLeave");
             String statsFormat = String.valueOf(config.getConfigOption("bridgeMessageFormat.statsFormat"));
-            String hideWithPerm = String.valueOf(config.getConfigOption("hidePlayersWithPermission"));
             String msg = "*__" + event.getPlayer().getName() + "__ has connected*";
 
             if (jp != null)
@@ -170,11 +168,10 @@ public abstract class BridgecordHandler extends PlayerListener
                 {
                     msg = "*" + jpMessage.join + "*";
                     msg = msg.replace("%player%", "__" + event.getPlayer().getName() + "__");
-                    msg = msg.replace("@everyone", "");
+                    msg = msg.replace("@everyone", "").replace("@here", "");
                 }
             }
-            if (invisimanInstalled && useInvisiman && invisiman.isVanished(event.getPlayer())) return;
-            if (event.getPlayer().hasPermission(hideWithPerm)) return;
+            if (isHidden(event.getPlayer())) return;
 
             if (statsOnJoinLeave)
             {
@@ -190,9 +187,10 @@ public abstract class BridgecordHandler extends PlayerListener
 
         scheduler.scheduleAsyncDelayedTask(plugin, () ->
         {
-            if (plugin.getEssUtils().isInstalled())
+            if (plugin.getEssUtils() != null && plugin.getEssUtils().isInstalled())
             {
                 User user = plugin.getEssUtils().getUser(event.getPlayer().getName());
+                if (user == null) return;
                 boolean isGodOn = user.isGodModeEnabled();
                 boolean isAllowed = event.getPlayer().hasPermission("essentials.god") || event.getPlayer().isOp();
                 boolean finalFlag = (isGodOn && isAllowed);
@@ -209,12 +207,8 @@ public abstract class BridgecordHandler extends PlayerListener
         scheduler.scheduleAsyncDelayedTask(plugin, () ->
         {
             JoinsPlus jp = (JoinsPlus) Bukkit.getServer().getPluginManager().getPlugin("JoinsPlus");
-            Invisiman invisiman = (Invisiman) Bukkit.getServer().getPluginManager().getPlugin("Invisiman");
-            boolean useInvisiman = (boolean) config.getConfigOption("useInvisiman");
-            boolean invisimanInstalled = invisiman != null;
             boolean statsOnJoinLeave = (boolean) config.getConfigOption("bridgeMessageFormat.statsOnJoinLeave");
             String statsFormat = String.valueOf(config.getConfigOption("bridgeMessageFormat.statsFormat"));
-            String hideWithPerm = String.valueOf(config.getConfigOption("hidePlayersWithPermission"));
             String msg = "*__" + event.getPlayer().getName() + "__ has disconnected*";
             if (jp != null)
             {
@@ -223,11 +217,10 @@ public abstract class BridgecordHandler extends PlayerListener
                 {
                     msg = "*" + jpMessage.quit + "*";
                     msg = msg.replace("%player%", "__" + event.getPlayer().getName() + "__");
-                    msg = msg.replace("@everyone", "");
+                    msg = msg.replace("@everyone", "").replace("@here", "");
                 }
             }
-            if (invisimanInstalled && useInvisiman && invisiman.isVanished(event.getPlayer())) return;
-            if (event.getPlayer().hasPermission(hideWithPerm)) return;
+            if (isHidden(event.getPlayer())) return;
 
             if (statsOnJoinLeave)
             {
@@ -251,9 +244,12 @@ public abstract class BridgecordHandler extends PlayerListener
         if (!(event.getEntity() instanceof Player)) return;
 
         Player player = (Player) event.getEntity();
+        if (isHidden(player)) return;
         String preDeathMessage = player.getName() + " met an unfortunate end!";
 
-        switch (event.getEntity().getLastDamageCause().getCause())
+        // null if the player died without a recorded damage event
+        EntityDamageEvent lastDamage = player.getLastDamageCause();
+        switch (lastDamage != null ? lastDamage.getCause() : EntityDamageEvent.DamageCause.CUSTOM)
         {
             case FALL:
                 preDeathMessage = player.getName() + " fell to their demise!";
@@ -377,6 +373,14 @@ public abstract class BridgecordHandler extends PlayerListener
         return DISABLED;
     }
 
+    /** Whether a player's joins, quits and deaths should be kept off Discord. */
+    private boolean isHidden(Player player)
+    {
+        Invisiman invisiman = (Invisiman) Bukkit.getServer().getPluginManager().getPlugin("Invisiman");
+        if (invisiman != null && config.getBoolean("useInvisiman", false) && invisiman.isVanished(player)) return true;
+        return player.hasPermission(String.valueOf(config.getConfigOption("hidePlayersWithPermission")));
+    }
+
     private long countOccurrences(String str, char target)
     {
         return str.chars().filter(ch -> ch == target).count();
@@ -387,13 +391,19 @@ public abstract class BridgecordHandler extends PlayerListener
         List<String> channelIDs = config.getStringList("bridgeChannelIDs", Collections.emptyList());
         for (String channelID : channelIDs)
         {
-            TextChannel channel = Bridgecord.getInstance().getBot().jda.getTextChannelById(channelID);
-            if (channel == null)
+            try
             {
-                System.out.println("[Bridgecord] Failed to get JDA handle for text channel: " + channelID);
-                continue;
+                TextChannel channel = Bridgecord.getInstance().getBot().jda.getTextChannelById(channelID);
+                if (channel == null)
+                {
+                    System.out.println("[Bridgecord] Failed to get JDA handle for text channel: " + channelID);
+                    continue;
+                }
+                // nothing sent from in-game should be able to ping people
+                channel.sendMessage(message).setAllowedMentions(Collections.emptySet()).queue();
+            } catch (Exception ex) { // invalid ID or missing permissions, don't let it stop the other channels
+                System.out.println("[Bridgecord] Failed to send message to text channel " + channelID + ": " + ex.getMessage());
             }
-            Objects.requireNonNull(channel).sendMessage(message).queue();
         }
     }
 }

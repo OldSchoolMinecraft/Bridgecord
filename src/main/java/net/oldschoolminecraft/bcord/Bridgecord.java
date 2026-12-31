@@ -12,6 +12,7 @@ import net.oldschoolminecraft.bcord.cmd.bot.BotListener;
 import net.oldschoolminecraft.bcord.data.AbstractDataSource;
 import net.oldschoolminecraft.bcord.data.RemoteDataSource;
 import net.oldschoolminecraft.bcord.event.BridgecordHandler;
+import net.oldschoolminecraft.bcord.event.BukkitEntityHandler;
 import net.oldschoolminecraft.bcord.event.BukkitPlayerHandler;
 import net.oldschoolminecraft.bcord.event.PoseidonPlayerHandler;
 import net.oldschoolminecraft.bcord.hooks.EssUtils;
@@ -25,8 +26,6 @@ import org.bukkit.event.Event;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.io.File;
-import java.util.Calendar;
-import java.util.Objects;
 
 public class Bridgecord extends JavaPlugin
 {
@@ -63,6 +62,12 @@ public class Bridgecord extends JavaPlugin
 
         DiscordCore core = (DiscordCore) getServer().getPluginManager().getPlugin("DiscordCore");
         bot = core.getDiscordBot();
+        if (bot == null || bot.jda == null)
+        {
+            System.err.println("[Bridgecord] DiscordCore has no running bot, check its token. Bridgecord will not be enabled.");
+            getServer().getPluginManager().disablePlugin(this);
+            return;
+        }
 
         try
         {
@@ -100,6 +105,11 @@ public class Bridgecord extends JavaPlugin
                 return;
             }
         }
+        else {
+            System.err.println("[Bridgecord] Unknown discordLinking.dataSource '" + dataSourceType + "', it must be 'remote'. Bridgecord will not be enabled.");
+            getServer().getPluginManager().disablePlugin(this);
+            return;
+        }
         linkHandler = new DiscordLinkHandler(this, dataSource);
 
         this.botListener = new BotListener();
@@ -112,53 +122,6 @@ public class Bridgecord extends JavaPlugin
         getCommand("slock").setExecutor(new StaffLockCommand());
 
         System.out.println("Bridgecord enabled");
-    }
-
-    private void checkVouchResets()
-    {
-        int lastResetMonth = -1;
-        for (File file : Objects.requireNonNull(getDataFolder().listFiles()))
-            if (file.getName().startsWith("lastVouchReset_"))
-                lastResetMonth = Integer.parseInt(file.getName().split("_")[1]);
-
-        Calendar cal = Calendar.getInstance();
-        int month = cal.get(Calendar.MONTH);
-        int dayOfMonth = cal.get(Calendar.DAY_OF_MONTH);
-
-        if (lastResetMonth != -1 && lastResetMonth == month)
-            return; // reset was already performed for this month
-
-        if (dayOfMonth == 1)
-        {
-            for (File folder : Objects.requireNonNull(new File(getDataFolder(), "vouches/").listFiles()))
-                recursiveDelete(folder);
-
-            File lastResetFile = new File("lastVouchReset_" + lastResetMonth);
-            File newResetFile = new File("lastVouchReset_" + month);
-            if (!lastResetFile.delete()) lastResetFile.deleteOnExit();
-            try
-            {
-                newResetFile.createNewFile();
-            } catch (Exception ex) {
-                ex.printStackTrace(System.err);
-            }
-        }
-    }
-
-    private void recursiveDelete(File folder)
-    {
-        if (!folder.isDirectory()) return;
-        for (File f : Objects.requireNonNull(folder.listFiles()))
-        {
-            if (f.isDirectory())
-            {
-                recursiveDelete(f);
-                continue;
-            }
-
-            if (!f.delete()) f.deleteOnExit();
-        }
-        if (!folder.delete()) folder.deleteOnExit();
     }
 
     public void registerEvents()
@@ -174,8 +137,7 @@ public class Bridgecord extends JavaPlugin
             getServer().getPluginManager().registerEvent(Event.Type.PLAYER_JOIN, currentEventHandler, eventPriority, this);
             getServer().getPluginManager().registerEvent(Event.Type.PLAYER_QUIT, currentEventHandler, eventPriority, this);
             getServer().getPluginManager().registerEvent(Event.Type.PLAYER_PRELOGIN, currentEventHandler, eventPriority, this);
-            //TODO: THIS NEEDS TO BE FIXED - it causes ClassCastException spam in the log
-            getServer().getPluginManager().registerEvent(Event.Type.ENTITY_DEATH, currentEventHandler, eventPriority, this);
+            getServer().getPluginManager().registerEvent(Event.Type.ENTITY_DEATH, new BukkitEntityHandler(currentEventHandler), eventPriority, this);
         }
     }
 
@@ -243,7 +205,9 @@ public class Bridgecord extends JavaPlugin
 
     public void onDisable()
     {
-        linkHandler.getDataSource().shutdown();
+        // these are unset if onEnable stopped early
+        if (botListener != null) bot.jda.removeEventListener(botListener);
+        if (linkHandler != null) linkHandler.getDataSource().shutdown();
         System.out.println("Bridgecord disabled");
     }
 }

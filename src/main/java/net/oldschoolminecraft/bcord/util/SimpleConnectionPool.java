@@ -50,26 +50,32 @@ public class SimpleConnectionPool implements ConnectionPool
     }
 
     @Override
-    public Connection getConnection() throws SQLException
+    public synchronized Connection getConnection() throws SQLException
     {
-        if (connectionPool.isEmpty())
+        while (!connectionPool.isEmpty())
         {
-            if (usedConnections.size() < MAX_POOL_SIZE) connectionPool.add(createConnection(url, user, password));
-            else throw new RuntimeException("Maximum pool size reached, no available connections!");
+            Connection connection = connectionPool.remove(connectionPool.size() - 1);
+            if (connection.isValid(MAX_TIMEOUT / 1000)) // isValid takes seconds
+            {
+                usedConnections.add(connection);
+                return connection;
+            }
+            closeQuietly(connection); // timed out while idle
         }
 
-        Connection connection = connectionPool.remove(connectionPool.size() - 1);
-        if (!connection.isValid(MAX_TIMEOUT))
-            connection = createConnection(url, user, password);
+        if (usedConnections.size() >= MAX_POOL_SIZE)
+            throw new SQLException("Maximum pool size reached, no available connections!");
+
+        Connection connection = createConnection(url, user, password);
         usedConnections.add(connection);
         return connection;
     }
 
     @Override
-    public boolean releaseConnection(Connection connection)
+    public synchronized boolean releaseConnection(Connection connection)
     {
-        connectionPool.add(connection);
-        return usedConnections.remove(connection);
+        if (!usedConnections.remove(connection)) return false;
+        return connectionPool.add(connection);
     }
 
     private static Connection createConnection(String url, String user, String password) throws SQLException
@@ -77,14 +83,23 @@ public class SimpleConnectionPool implements ConnectionPool
         return DriverManager.getConnection(url, user, password);
     }
 
-    public void shutdown() throws SQLException
+    private static void closeQuietly(Connection connection)
     {
-        usedConnections.forEach(this::releaseConnection);
-        for (Connection c : connectionPool) c.close();
+        try
+        {
+            connection.close();
+        } catch (SQLException ignored) {}
+    }
+
+    public synchronized void shutdown()
+    {
+        usedConnections.forEach(SimpleConnectionPool::closeQuietly);
+        usedConnections.clear();
+        connectionPool.forEach(SimpleConnectionPool::closeQuietly);
         connectionPool.clear();
     }
 
-    public int getSize()
+    public synchronized int getSize()
     {
         return connectionPool.size() + usedConnections.size();
     }

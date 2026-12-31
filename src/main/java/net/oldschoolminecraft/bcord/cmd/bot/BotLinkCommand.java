@@ -19,7 +19,7 @@ public class BotLinkCommand extends BotCommand
     public void execute(MessageReceivedEvent event)
     {
         // must be raw: stripped content treats underscores in usernames as markdown (Xx_CatSlime_xX -> XxCatSlimexX)
-        String[] args = event.getMessage().getContentRaw().split(" ");
+        String[] args = event.getMessage().getContentRaw().split("\\s+");
 
         if (args.length-1 < 1)
         {
@@ -54,14 +54,21 @@ public class BotLinkCommand extends BotCommand
                 return;
             }
 
-            if (event.getMessage().getMentionedMembers().isEmpty()) // no mentions found in message
+            if (event.getMessage().getMentions().getMembers().isEmpty()) // no mentions found in message
             {
                 respond(event.getMessage(), "Staff Override Usage: `!link <Minecraft Name> <Discord User Mention>`", getConfig().shouldReply());
                 return;
             }
 
-            Member targetMember = event.getMessage().getMentionedMembers().get(0);
-            linkHandler.getDataSource().linkDiscordAccount(targetLinkName, targetMember.getId());
+            Member targetMember = event.getMessage().getMentions().getMembers().get(0);
+            try
+            {
+                linkHandler.getDataSource().linkDiscordAccount(targetLinkName, targetMember.getId());
+            } catch (Exception ex) {
+                respond(event.getMessage(), "Error: " + ex.getMessage(), getConfig().shouldReply());
+                ex.printStackTrace(System.err);
+                return;
+            }
             respond(event.getMessage(), String.format("**Link between `%s` and Discord ID `%s` has been forced!**", targetLinkName, targetMember.getId()), getConfig().shouldReply());
             return;
         }
@@ -84,14 +91,5 @@ public class BotLinkCommand extends BotCommand
             respond(event.getMessage(), "Error: " + ex.getMessage(), getConfig().shouldReply());
             ex.printStackTrace(System.err);
         }
-    }
-
-    /**
-     * Removes markdown characters that can't be part of a username (including escapes, e.g. "Xx\_CatSlime\_xX").
-     * Underscores are valid in usernames, so they are always kept.
-     */
-    private String cleanUsername(String input)
-    {
-        return input.replaceAll("[\\\\`*~|]", "");
     }
 }

@@ -2,6 +2,7 @@ package net.oldschoolminecraft.bcord.util;
 
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.util.ArrayList;
 
 public class MySQLConnectionManager
 {
@@ -20,28 +21,24 @@ public class MySQLConnectionManager
 //			bds.setPassword(password);
 		} catch (Exception ex) {
 			ex.printStackTrace(System.err);
+			// start with an empty pool, so connections are made on demand once the database is reachable
+			scp = new SimpleConnectionPool(url, user, password, new ArrayList<>());
 		}
 	}
 
+	/** Every connection must be handed back with {@link #releaseConnection}, not closed. */
 	public Connection getConnection() throws SQLException
 	{
-		Connection conn = scp.getConnection();
-		if (isValid(conn) && conn.isValid(0))
-			return conn;
 		return scp.getConnection();
 	}
 
-	public void shutdown() throws SQLException
+	public void releaseConnection(Connection connection)
 	{
-		scp.shutdown();
+		if (connection != null) scp.releaseConnection(connection);
 	}
 
-	private boolean isValid(Connection connection) {
-		try {
-			return connection != null && !connection.isClosed();
-		} catch (SQLException e) {
-			e.printStackTrace(System.err);
-			return false;
-		}
+	public void shutdown()
+	{
+		scp.shutdown();
 	}
 }

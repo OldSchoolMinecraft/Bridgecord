@@ -24,7 +24,16 @@ repositories {
     exclude 'ChatGuard-2.0.0.jar'
 }*/
 
+configurations {
+    jda
+}
+
+// libs/botcore.jar bundles JDA 4, but the server runs JDA 6, so JDA 6 has to come first
+sourceSets.main.compileClasspath = configurations.jda + sourceSets.main.compileClasspath
+
 dependencies {
+    jda 'net.dv8tion:JDA:6.6.0@jar' // compile only, DiscordCore provides it at runtime
+
     implementation(files("libs/poseidon.jar"))
     implementation(files("libs/botcore.jar"))
     implementation(files("libs/Invisiman.jar"))

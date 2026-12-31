@@ -53,6 +53,7 @@ public class BcordCommand implements CommandExecutor
                 Bridgecord.getInstance().getCurrentEventHandler().setDisabled(disable);
                 if (disable) sender.sendMessage(ChatColor.RED + "Bridgecord event handlers are now disabled!");
                 else sender.sendMessage(ChatColor.GREEN + "Bridgecord event handlers are now enabled!");
+                return true;
             }
 
             sender.sendMessage(ChatColor.GRAY + "Bridgecord v" + Bridgecord.getInstance().getDescription().getVersion() + " by " + ChatColor.RED + "moderator_man");
@@ -63,7 +64,8 @@ public class BcordCommand implements CommandExecutor
 
     private boolean stringMatches(String input, String... matches)
     {
-        for (String match : matches) return input.equalsIgnoreCase(match);
+        for (String match : matches)
+            if (input.equalsIgnoreCase(match)) return true;
         return false;
     }
 }

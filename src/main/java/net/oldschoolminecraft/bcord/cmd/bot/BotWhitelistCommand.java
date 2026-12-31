@@ -1,13 +1,12 @@
 package net.oldschoolminecraft.bcord.cmd.bot;
 
+import net.dv8tion.jda.api.entities.emoji.Emoji;
 import net.dv8tion.jda.api.events.message.MessageReceivedEvent;
-import net.dv8tion.jda.internal.requests.Route;
 import net.oldschoolminecraft.bcord.auth.AuthPluginHandler;
 import net.oldschoolminecraft.bcord.util.Util;
 import org.bukkit.Bukkit;
 import org.bukkit.OfflinePlayer;
 
-import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -21,14 +20,11 @@ public class BotWhitelistCommand extends BotCommand
     @Override
     public void execute(MessageReceivedEvent event)
     {
-        String[] args = event.getMessage().getContentRaw().split(" ");
+        String[] args = event.getMessage().getContentRaw().split("\\s+");
 
-        List<String> allowedRoleIDs = config.getStringList("command.whitelist.allowedRoles", new ArrayList<>());
-        if (allowedRoleIDs == null)
-        {
-            event.getMessage().reply("Failed to check permissions. Contact the system administrator.").queue();
-            return;
-        }
+        List<String> allowedRoleIDs = new ArrayList<>(config.getStringList("commands.whitelist.allowedRoles", new ArrayList<>()));
+        // this command used to read a misspelled key, so keep honouring configs that were written to match it
+        allowedRoleIDs.addAll(config.getStringList("command.whitelist.allowedRoles", new ArrayList<>()));
 
         boolean isAllowed = false;
         for (String roleID : allowedRoleIDs)
@@ -53,7 +49,12 @@ public class BotWhitelistCommand extends BotCommand
             return;
         }
 
-        String username = args[1];
+        String username = cleanUsername(args[1]);
+        if (!isValidUsername(username))
+        {
+            event.getMessage().reply("That is not a valid username!").queue();
+            return;
+        }
 
         AuthPluginHandler authHandler = Util.selectAuthPlugin();
         OfflinePlayer player = Bukkit.getOfflinePlayer(username);
@@ -69,7 +70,10 @@ public class BotWhitelistCommand extends BotCommand
             return;
         }
 
-        player.setWhitelisted(true);
-        event.getMessage().addReaction("✅").queue();
+        runSync(() ->
+        {
+            player.setWhitelisted(true);
+            event.getMessage().addReaction(Emoji.fromUnicode("✅")).queue();
+        });
     }
 }

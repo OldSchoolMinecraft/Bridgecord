@@ -36,11 +36,11 @@ public class LocalDataSource extends AbstractDataSource
     @Override
     public void linkDiscordAccount(String username, String discordID)
     {
-        try
+        File file = new File(sourceDir, "discord/" + username + ".json");
+        file.getParentFile().mkdirs();
+        try (FileWriter writer = new FileWriter(file))
         {
-            File file = new File(sourceDir, "discord/" + username + ".json");
-            file.getParentFile().mkdirs();
-            gson.toJson(new LinkData(username, discordID, "N/A", System.currentTimeMillis()), new FileWriter(file));
+            gson.toJson(new LinkData(discordID, username, "N/A", System.currentTimeMillis()), writer);
         } catch (IOException e) {
             e.printStackTrace();
         }

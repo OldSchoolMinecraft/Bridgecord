@@ -8,17 +8,23 @@ import org.bukkit.ChatColor;
 import org.bukkit.entity.Player;
 
 import java.io.File;
+import java.io.FileReader;
 import java.io.FileWriter;
 import java.io.IOException;
 import java.nio.file.AccessDeniedException;
+import java.security.SecureRandom;
+import java.time.Instant;
+import java.time.YearMonth;
+import java.time.ZoneId;
 import java.util.*;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 public class Util
 {
-    private static Random rng = new Random();
+    private static Random rng = new SecureRandom();
     private static Gson gson = new Gson();
+    private static final int MONTHLY_VOUCH_LIMIT = 5;
 
     // stands in for underscores that must survive markdown stripping (private use character, never typed normally)
     private static final char KEPT_UNDERSCORE = '\uE000';
@@ -114,8 +120,19 @@ public class Util
     {
         String pre = message;
         for (String key : data.keySet())
-            pre = pre.replace(key, data.get(key));
+            pre = pre.replace(key, data.get(key) == null ? "" : data.get(key));
         return pre;
+    }
+
+    private static boolean isFromThisMonth(File vouchFile)
+    {
+        long timestamp = vouchFile.lastModified();
+        try (FileReader reader = new FileReader(vouchFile))
+        {
+            VouchRecord record = gson.fromJson(reader, VouchRecord.class);
+            if (record != null && record.timestamp > 0) timestamp = record.timestamp;
+        } catch (Exception ignored) {} // unreadable record, go by the file's own date
+        return YearMonth.from(Instant.ofEpochMilli(timestamp).atZone(ZoneId.systemDefault())).equals(YearMonth.now());
     }
 
     public static void saveVouch(String voucher, String vouched, boolean staffVouch) throws IOException
@@ -125,9 +142,10 @@ public class Util
         File vouchDir = new File(Bridgecord.getInstance().getDataFolder(), "vouchers/" + voucher + "/");
         if (!vouchDir.getParentFile().exists()) vouchDir.getParentFile().mkdirs();
         if (!vouchDir.exists()) vouchDir.mkdirs();
-        int files = Objects.requireNonNull(vouchDir.listFiles()).length;
-        if (files >= 5) throw new AccessDeniedException("The voucher has already reached their vouch limit: " + voucher);
-        File vouchFile = new File(vouchDir, voucher + "." + (files + 1) + "." + ".json");
+        File[] vouches = Objects.requireNonNull(vouchDir.listFiles());
+        // the limit resets every month, older vouches are kept as a record
+        if (Arrays.stream(vouches).filter(Util::isFromThisMonth).count() >= MONTHLY_VOUCH_LIMIT) throw new AccessDeniedException("The voucher has already reached their vouch limit: " + voucher);
+        File vouchFile = new File(vouchDir, voucher + "." + (vouches.length + 1) + "." + ".json");
         if (!vouchFile.createNewFile()) throw new IOException("Failed to create vouch");
         try (FileWriter writer = new FileWriter(vouchFile))
         {

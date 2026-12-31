@@ -76,7 +76,7 @@ public class AuthMeHandler implements AuthPluginHandler
     {
         if (!isInstalled()) throw new AuthHandlerException("AuthMe is not installed");
         if (!database.isAuthAvailable(username.toLowerCase())) throw new AuthHandlerException("User account is not registered"); // prevent unregistered users from bypassing auth
-        Player player = Bukkit.getPlayer(username);
+        Player player = Bukkit.getPlayerExact(username);
         if (player == null) throw new AuthHandlerException("Player is not online!");
         PlayerAuth auth = database.getAuth(username.toLowerCase());
         if (auth == null) auth = new PlayerAuth(username.toLowerCase(), "Bridgecord", ip, System.currentTimeMillis());
@@ -96,8 +96,8 @@ public class AuthMeHandler implements AuthPluginHandler
     public void deleteAccount(String username) throws AuthHandlerException
     {
         if (!isInstalled()) throw new AuthHandlerException("AuthMe is not installed");
-        PlayerCache.getInstance().removePlayer(username);
-        database.removeAuth(username);
+        PlayerCache.getInstance().removePlayer(username.toLowerCase());
+        database.removeAuth(username.toLowerCase());
     }
 
     @Override
@@ -106,8 +106,10 @@ public class AuthMeHandler implements AuthPluginHandler
         try
         {
             if (!isInstalled()) throw new AuthHandlerException("AuthMe is not installed");
-            if (PlayerCache.getInstance().getAuth(username) == null) throw new AuthHandlerException("Player is not registered");
-            PlayerAuth auth = PlayerCache.getInstance().getAuth(username);
+            // the cache only holds players who are logged in right now
+            PlayerAuth auth = PlayerCache.getInstance().getAuth(username.toLowerCase());
+            if (auth == null) auth = database.getAuth(username.toLowerCase());
+            if (auth == null) throw new AuthHandlerException("Player is not registered");
             auth.setHash(PasswordSecurity.getHash(settings.getPasswordHash(), newPassword));
             database.updatePassword(auth);
         } catch (Exception ex) {
@@ -122,12 +124,12 @@ public class AuthMeHandler implements AuthPluginHandler
 
     public boolean isAuthorized(String username)
     {
-        return PlayerCache.getInstance().isAuthenticated(username);
+        return PlayerCache.getInstance().isAuthenticated(username.toLowerCase()); // AuthMe stores names in lower case
     }
 
     public boolean isRegistered(String username)
     {
-        return PlayerCache.getInstance().getAuth(username) != null;
+        return database.isAuthAvailable(username.toLowerCase());
     }
 
     public boolean isInstalled()

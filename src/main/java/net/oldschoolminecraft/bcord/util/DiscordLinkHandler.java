@@ -5,14 +5,16 @@ import net.oldschoolminecraft.bcord.data.AbstractDataSource;
 import net.oldschoolminecraft.bcord.data.RemoteDataSource;
 import org.apache.commons.lang3.NotImplementedException;
 
-import java.util.HashMap;
+import java.security.SecureRandom;
+import java.util.Map;
 import java.util.Random;
+import java.util.concurrent.ConcurrentHashMap;
 
 public class DiscordLinkHandler
 {
     private final Bridgecord plugin;
-    private final HashMap<String, LinkData> linkRequests = new HashMap<>();
-    private final Random random = new Random();
+    private final Map<String, LinkData> linkRequests = new ConcurrentHashMap<>();
+    private final Random random = new SecureRandom();
     private AbstractDataSource dataSource;
     private boolean sql;
 
@@ -52,12 +54,11 @@ public class DiscordLinkHandler
 
     public boolean completeLinkProcess(String username, String code)
     {
-        if (!linkRequests.containsKey(username)) return false;
         LinkData req = linkRequests.get(username);
-        if (req.linkCode.equals(code))
+        if (req != null && req.linkCode.equals(code))
         {
-            linkRequests.remove(username);
             dataSource.linkDiscordAccount(username, req.discordID);
+            linkRequests.remove(username);
             return true;
         }
         return false;
@@ -70,6 +71,6 @@ public class DiscordLinkHandler
 
     private String generateCode()
     {
-        return String.format("%06d", random.nextInt(999999));
+        return String.format("%06d", random.nextInt(1000000));
     }
 }

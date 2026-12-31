@@ -20,75 +20,76 @@ public class RemoteDataSource extends AbstractDataSource
     @Override
     protected LinkData loadDiscordLinkData(String username)
     {
-        try (Connection connection = connectionPool.getConnection())
-        {
-            try (PreparedStatement stmt = connection.prepareStatement("SELECT * FROM link_data WHERE username = ?"))
-            {
-                stmt.setString(1, username);
-                stmt.executeQuery();
-                ResultSet rs = stmt.getResultSet();
-                if (rs.next())
-                    return new LinkData(rs.getString("discordID"), rs.getString("username"), "N/A", rs.getLong("linkTime"));
-                return null;
-            } catch (Exception ex) {
-                ex.printStackTrace(System.err);
-                return null;
-            }
-        } catch (SQLException e) {
-            e.printStackTrace(System.err);
-            return null;
-        }
+        return loadLinkData("SELECT * FROM link_data WHERE username = ?", username);
     }
 
     public LinkData loadDiscordLinkDataByID(String discordID)
     {
-        try (Connection connection = connectionPool.getConnection())
+        return loadLinkData("SELECT * FROM link_data WHERE discordID = ?", discordID);
+    }
+
+    private LinkData loadLinkData(String query, String value)
+    {
+        Connection connection = null;
+        try
         {
-            try (PreparedStatement stmt = connection.prepareStatement("SELECT * FROM link_data WHERE discordID = ?"))
+            connection = connectionPool.getConnection();
+            try (PreparedStatement stmt = connection.prepareStatement(query))
             {
-                stmt.setString(1, discordID);
-                stmt.executeQuery();
-                ResultSet rs = stmt.getResultSet();
-                if (rs.next())
-                    return new LinkData(rs.getString("discordID"), rs.getString("username"), "N/A", rs.getLong("linkTime"));
-                return null;
-            } catch (Exception ex) {
-                ex.printStackTrace(System.err);
-                return null;
+                stmt.setString(1, value);
+                try (ResultSet rs = stmt.executeQuery())
+                {
+                    if (rs.next())
+                        return new LinkData(rs.getString("discordID"), rs.getString("username"), "N/A", rs.getLong("linkTime"));
+                    return null;
+                }
             }
         } catch (SQLException e) {
             e.printStackTrace(System.err);
             return null;
+        } finally {
+            connectionPool.releaseConnection(connection);
         }
     }
 
+    /**
+     * Links the username, replacing any existing link it has.
+     * @throws IllegalStateException if the link could not be saved
+     */
     @Override
     public void linkDiscordAccount(String username, String discordID)
     {
-        try (Connection connection = connectionPool.getConnection())
+        Connection connection = null;
+        try
         {
+            connection = connectionPool.getConnection();
+            long now = System.currentTimeMillis();
+
+            try (PreparedStatement stmt = connection.prepareStatement("UPDATE link_data SET discordID = ?, linkTime = ? WHERE username = ?"))
+            {
+                stmt.setString(1, discordID);
+                stmt.setLong(2, now);
+                stmt.setString(3, username);
+                if (stmt.executeUpdate() > 0) return;
+            }
+
             try (PreparedStatement stmt = connection.prepareStatement("INSERT INTO link_data (username, discordID, linkTime) VALUES (?, ?, ?)"))
             {
                 stmt.setString(1, username);
                 stmt.setString(2, discordID);
-                stmt.setLong(3, System.currentTimeMillis());
-                stmt.execute();
-            } catch (Exception ex) {
-                ex.printStackTrace(System.err);
+                stmt.setLong(3, now);
+                stmt.executeUpdate();
             }
         } catch (SQLException e) {
-            e.printStackTrace(System.err);
+            throw new IllegalStateException("The link could not be saved to the database", e);
+        } finally {
+            connectionPool.releaseConnection(connection);
         }
     }
 
     @Override
     public void shutdown()
     {
-        try
-        {
-            connectionPool.shutdown();
-        } catch (SQLException e) {
-            e.printStackTrace(System.err);
-        }
+        connectionPool.shutdown();
     }
 }

@@ -35,7 +35,8 @@ public class PEXUtils
     public String getFirstGroup(String username)
     {
         if (!hooked) return null;
-        return permissionsManager.getUser(username).getGroupsNames()[0];
+        String[] groups = permissionsManager.getUser(username).getGroupsNames();
+        return groups.length > 0 ? groups[0] : null;
     }
 
     public String getWholePrefix(String username)

@@ -28,22 +28,29 @@ public class BotAuthCommand extends BotCommand
             return;
         }
 
-        try
+        // authenticating restores the player's inventory, so it has to happen on the main thread
+        runSync(() ->
         {
-            Player player = Bukkit.getPlayer(data.username);
-
-            if (player == null)
+            try
             {
-                respond(event.getMessage(), "You must be connected to the server to use this feature!", getConfig().shouldReply());
-                return;
+                Player player = Bukkit.getPlayerExact(data.username);
+
+                if (player == null)
+                {
+                    respond(event.getMessage(), "You must be connected to the server to use this feature!", getConfig().shouldReply());
+                    return;
+                }
+
+                String ip = ((CraftPlayer) player).getHandle().netServerHandler.networkManager.socket.getInetAddress().getHostAddress();
+                Util.selectAuthPlugin().authenticate(data.username, ip);
+
+                respond(event.getMessage(), "You have been successfully authorized in-game!", getConfig().shouldReply());
+            } catch (AuthHandlerException e) {
+                respond(event.getMessage(), "Error: " + e.getMessage(), getConfig().shouldReply());
+            } catch (Exception e) {
+                respond(event.getMessage(), "An unknown error has occurred. Please try again later.", getConfig().shouldReply());
+                e.printStackTrace(System.err);
             }
-
-            String ip = ((CraftPlayer) player).getHandle().netServerHandler.networkManager.socket.getInetAddress().getHostAddress();
-            Util.selectAuthPlugin().authenticate(data.username, ip);
-
-            respond(event.getMessage(), "You have been successfully authorized in-game!", getConfig().shouldReply());
-        } catch (AuthHandlerException e) {
-            respond(event.getMessage(), "Error: " + e.getMessage(), getConfig().shouldReply());
-        }
+        });
     }
 }

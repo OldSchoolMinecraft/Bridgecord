@@ -25,7 +25,7 @@ public class BotVouchCommand extends BotCommand
     @Override
     public void execute(MessageReceivedEvent event)
     {
-        String[] args = event.getMessage().getContentRaw().split(" ");
+        String[] args = event.getMessage().getContentRaw().split("\\s+");
 
         if (!Bukkit.getServer().hasWhitelist())
         {
@@ -39,7 +39,12 @@ public class BotVouchCommand extends BotCommand
             return;
         }
 
-        String username = args[1];
+        String username = cleanUsername(args[1]);
+        if (!isValidUsername(username))
+        {
+            event.getMessage().reply("That is not a valid username!").queue();
+            return;
+        }
 
         LinkData linkData = Bridgecord.getInstance().getLinkHandler().loadLinkDataByID(event.getAuthor().getId());
         if (linkData == null)
@@ -48,8 +53,8 @@ public class BotVouchCommand extends BotCommand
             return;
         }
 
-        long playTime = new OSMPLUtils().getUserData(linkData.username).playTime;
-        long hours = TimeUnit.MILLISECONDS.toHours(playTime);
+        OSMPLUtils.OSMPLUser userData = new OSMPLUtils().getUserData(linkData.username);
+        long hours = userData == null ? 0 : TimeUnit.MILLISECONDS.toHours(userData.playTime);
 
         if (hours < 1)
         {
@@ -63,6 +68,18 @@ public class BotVouchCommand extends BotCommand
             return;
         }
 
+        runSync(() -> vouch(event, linkData, username));
+    }
+
+    private void vouch(MessageReceivedEvent event, LinkData linkData, String username)
+    {
+        OfflinePlayer player = Bukkit.getOfflinePlayer(username);
+        if (player.isWhitelisted()) // don't use up a vouch
+        {
+            event.getMessage().reply("`" + player.getName() + "` is already whitelisted.").queue();
+            return;
+        }
+
         try
         {
             boolean isStaff = hasRoleByID(Objects.requireNonNull(event.getMember()), String.valueOf(config.getConfigOption("staffRoleID")));
@@ -70,7 +87,6 @@ public class BotVouchCommand extends BotCommand
 
             System.out.println("[Bridgecord] " + event.getAuthor().getName() + " (" + event.getAuthor().getId() + ") has vouched for player: " + username);
 
-            OfflinePlayer player = Bukkit.getOfflinePlayer(username);
             player.setWhitelisted(true);
 
             String msg = "Your vouch has been accepted and `" + player.getName() + "` has been whitelisted.";
@@ -78,7 +94,7 @@ public class BotVouchCommand extends BotCommand
                 msg = "**(STAFF OVERRIDE)** Whitelist for `" + player.getName() + "` has been forced.";
             event.getMessage().reply(msg).queue();
         } catch (AccessDeniedException e) {
-            event.getMessage().reply("You have reached your vouch limit. You cannot vouch for any more players at this time.").queue();
+            event.getMessage().reply("You have reached your vouch limit for this month. You can vouch for more players next month.").queue();
         } catch (Exception ex) {
             String errorID = UUID.randomUUID().toString().split("-")[0];
             System.err.println("BRIDGECORD ERROR ID: " + errorID);

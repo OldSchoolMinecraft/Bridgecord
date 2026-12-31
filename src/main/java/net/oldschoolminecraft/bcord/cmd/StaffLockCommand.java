@@ -31,21 +31,32 @@ public class StaffLockCommand implements CommandExecutor
             File slock = new File(Bridgecord.getInstance().getDataFolder(), target + ".slock");
             if (slock.exists())
             {
-                if (!slock.delete()) slock.deleteOnExit();
+                if (!slock.delete())
+                {
+                    sender.sendMessage(ChatColor.RED + "Failed to remove the Staff Lock for: " + target);
+                    return true;
+                }
                 sender.sendMessage(ChatColor.RED + "Staff Lock has been removed for: " + target);
             } else {
-                createLock(slock);
+                if (!createLock(slock))
+                {
+                    sender.sendMessage(ChatColor.RED + "Failed to create a Staff Lock for: " + target);
+                    return true;
+                }
                 sender.sendMessage(ChatColor.GREEN + "Staff Lock has been created for: " + target);
             }
         }
         return true;
     }
 
-    private void createLock(File file)
+    private boolean createLock(File file)
     {
         try
         {
-            file.createNewFile();
-        } catch (Exception ignored) {}
+            return file.createNewFile();
+        } catch (Exception ex) {
+            ex.printStackTrace(System.err);
+            return false;
+        }
     }
 }

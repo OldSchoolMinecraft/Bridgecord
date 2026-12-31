@@ -23,10 +23,13 @@ public class xAuthHandler implements AuthPluginHandler
         if (!isInstalled()) throw new AuthHandlerException("xAuth is not installed");
         if (!xauth.isRegistered(username)) throw new AuthHandlerException("User account is not registered"); // prevent unregistered users from bypassing auth
 
+        Player player = Bukkit.getPlayerExact(username);
+        if (player == null) throw new AuthHandlerException("Player is not online!");
+
         if (xAuth.settings.getBool("login.strikes.enabled"))
-            xauth.clearStrikes(Bukkit.getPlayer(username));
-        xauth.login(Bukkit.getPlayer(username));
-        XAuthPlayerAuthenticationEvent authPlayerAuthenticationEvent = new XAuthPlayerAuthenticationEvent(Bukkit.getPlayer(username).getUniqueId(), true);
+            xauth.clearStrikes(player);
+        xauth.login(player);
+        XAuthPlayerAuthenticationEvent authPlayerAuthenticationEvent = new XAuthPlayerAuthenticationEvent(player.getUniqueId(), true);
         Bukkit.getPluginManager().callEvent(authPlayerAuthenticationEvent);
     }
 
@@ -34,7 +37,7 @@ public class xAuthHandler implements AuthPluginHandler
     {
         if (!isInstalled()) throw new AuthHandlerException("xAuth is not installed");
         xauth.removeAuth(username);
-        Player target = Bukkit.getPlayer(username);
+        Player target = Bukkit.getPlayerExact(username);
         if (target != null)
         {
             if (xauth.mustRegister(target))
@@ -60,7 +63,7 @@ public class xAuthHandler implements AuthPluginHandler
 
     public boolean isAuthorized(String username)
     {
-        return xauth.isLoggedIn(Bukkit.getPlayer(username));
+        return xauth.isLoggedIn(Bukkit.getPlayerExact(username));
     }
 
     public boolean isRegistered(String username)

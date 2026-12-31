@@ -18,7 +18,12 @@ public class StaffLockHandler
         return instance;
     }
 
-    private final ScheduledExecutorService scheduler = Executors.newScheduledThreadPool(10);
+    private final ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor(task ->
+    {
+        Thread thread = new Thread(task, "Bridgecord staff lock");
+        thread.setDaemon(true); // don't keep the server process alive
+        return thread;
+    });
     private final ConcurrentHashMap<String, Long> unlocked = new ConcurrentHashMap<>();
 
     public void unlock(String username)
@@ -32,17 +37,14 @@ public class StaffLockHandler
     {
         scheduler.schedule(() ->
         {
-            // If the player is still online, check again in 1 minute
-            if (Bukkit.getPlayer(username) != null)
-            {
-                scheduleRelock(username);
-                return;
-            }
-
-            // Remove unlock status only if 5 minutes have passed
             Long unlockTime = unlocked.get(username);
-            if (unlockTime != null && System.currentTimeMillis() - unlockTime >= TimeUnit.MINUTES.toMillis(5))
+            if (unlockTime == null) return; // already relocked
+
+            // Relock once 5 minutes have passed and the player is offline, otherwise check again in 1 minute
+            boolean expired = System.currentTimeMillis() - unlockTime >= TimeUnit.MINUTES.toMillis(5);
+            if (expired && Bukkit.getPlayerExact(username) == null)
                 unlocked.remove(username);
+            else scheduleRelock(username);
         }, 1, TimeUnit.MINUTES); // Check every minute for relocking
     }
 
