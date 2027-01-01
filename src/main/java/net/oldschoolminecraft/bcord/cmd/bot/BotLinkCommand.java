@@ -54,13 +54,13 @@ public class BotLinkCommand extends BotCommand
                 return;
             }
 
-            if (event.getMessage().getMentions().getMembers().isEmpty()) // no mentions found in message
+            if (event.getMessage().getMentionedMembers().isEmpty()) // no mentions found in message
             {
                 respond(event.getMessage(), "Staff Override Usage: `!link <Minecraft Name> <Discord User Mention>`", getConfig().shouldReply());
                 return;
             }
 
-            Member targetMember = event.getMessage().getMentions().getMembers().get(0);
+            Member targetMember = event.getMessage().getMentionedMembers().get(0);
             try
             {
                 linkHandler.getDataSource().linkDiscordAccount(targetLinkName, targetMember.getId());

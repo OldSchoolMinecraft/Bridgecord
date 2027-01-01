@@ -9,7 +9,7 @@ import com.legacyminecraft.poseidon.event.PlayerDeathEvent;
 import com.oldschoolminecraft.jp.JoinsPlus;
 import com.oldschoolminecraft.jp.Message;
 import com.oldschoolminecraft.vanish.Invisiman;
-import net.dv8tion.jda.api.entities.channel.concrete.TextChannel;
+import net.dv8tion.jda.api.entities.TextChannel;
 import net.oldschoolminecraft.bcord.Bridgecord;
 import net.oldschoolminecraft.bcord.auth.AuthPluginHandler;
 import net.oldschoolminecraft.bcord.hooks.EssUtils;
@@ -400,7 +400,7 @@ public abstract class BridgecordHandler extends PlayerListener
                     continue;
                 }
                 // nothing sent from in-game should be able to ping people
-                channel.sendMessage(message).setAllowedMentions(Collections.emptySet()).queue();
+                channel.sendMessage(message).allowedMentions(Collections.emptySet()).queue();
             } catch (Exception ex) { // invalid ID or missing permissions, don't let it stop the other channels
                 System.out.println("[Bridgecord] Failed to send message to text channel " + channelID + ": " + ex.getMessage());
             }

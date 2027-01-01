@@ -1,6 +1,5 @@
 package net.oldschoolminecraft.bcord.cmd.bot;
 
-import net.dv8tion.jda.api.entities.emoji.Emoji;
 import net.dv8tion.jda.api.events.message.MessageReceivedEvent;
 import net.oldschoolminecraft.bcord.auth.AuthPluginHandler;
 import net.oldschoolminecraft.bcord.util.Util;
@@ -73,7 +72,7 @@ public class BotWhitelistCommand extends BotCommand
         runSync(() ->
         {
             player.setWhitelisted(true);
-            event.getMessage().addReaction(Emoji.fromUnicode("✅")).queue();
+            event.getMessage().addReaction("✅").queue();
         });
     }
 }

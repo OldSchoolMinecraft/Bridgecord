@@ -14,10 +14,12 @@ import org.jetbrains.annotations.NotNull;
 import java.util.*;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.regex.PatternSyntaxException;
 
 public class BotListener extends ListenerAdapter
 {
     private static final PluginConfig config = Bridgecord.getInstance().getConfig();
+    private static final Pattern PLAYER_WITHOUT_PREFIX = Pattern.compile("^<?([^\\s:>]+)(?::|>:?)\\s*(.*)");
     // replaced as a whole on reload, because Discord events arrive on another thread
     private volatile String cmdPrefix;
     private volatile List<BotCommand> botCommands = Collections.emptyList();
@@ -109,8 +111,8 @@ public class BotListener extends ListenerAdapter
                 }});
 
                 MessageReference msgRef = event.getMessage().getMessageReference();
-                boolean addReply = config.getBoolean("replies.showInGame", true) && msgRef != null && msgRef.getMessage() != null;
-                String replyMsg = addReply ? formatReply(msgRef.getMessage().getContentRaw()) : "";
+                boolean showReplies = config.getBoolean("replies.showInGame", true);
+                String replyMsg = showReplies && msgRef != null && msgRef.getMessage() != null ? formatReply(msgRef.getMessage()) : null;
 
                 if (pre.length() <= 128)
                     msgChunks.add(pre);
@@ -120,30 +122,54 @@ public class BotListener extends ListenerAdapter
 
                 for (Player p : Bukkit.getOnlinePlayers())
                 {
-                    if (addReply) p.sendMessage(replyMsg);
+                    if (replyMsg != null) p.sendMessage(replyMsg);
                     msgChunks.forEach(p::sendMessage);
                 }
             });
         }
     }
 
-    private String formatReply(String replyMsgRaw)
+    /**
+     * Formats the message that was replied to as the name of its author, followed by its text in greentext style.
+     * Returns null if there is no text to show, for example when it was only an image.
+     */
+    private String formatReply(Message repliedTo)
     {
-        if (config.getBoolean("replies.process", false))
+        String name = cleanForGame(repliedTo.getAuthor().getName());
+        String msg = cleanForGame(Util.stripMarkdown(repliedTo.getContentDisplay())).trim();
+
+        // messages from in-game were posted by the bot, so the player's name is part of the text
+        if (repliedTo.getAuthor().equals(repliedTo.getJDA().getSelfUser()))
         {
-            Pattern pattern = Pattern.compile(config.getString("replies.processRegex", "^\\[[^\\]]+\\]\\s+([a-zA-Z0-9_]+):\\s*(.*)"));
-            Matcher matcher = pattern.matcher(replyMsgRaw);
-            if (matcher.find() && matcher.groupCount() >= 2)
-            {
-                return Util.processMessage(translateAlternateColorCodes('&', String.valueOf(config.getConfigOption("bridgeMessageFormat.shownInGame"))), new HashMap<String, String>()
-                {{
-                    put("{name}", cleanForGame(matcher.group(1)));
-                    put("{displayName}", cleanForGame(matcher.group(1)));
-                    put("{msg}", ChatColor.GREEN + "> " + cleanForGame(matcher.group(2)));
-                }});
-            }
+            Matcher matcher = matchInGameMessage(msg);
+            if (matcher == null) return msg.isEmpty() ? null : ChatColor.GREEN + "> " + msg; // join, quit & death messages
+            name = matcher.group(1);
+            msg = matcher.group(2);
         }
-        return cleanForGame(replyMsgRaw);
+        if (msg.isEmpty()) return null;
+
+        String finalName = name;
+        String finalMsg = msg;
+        return Util.processMessage(translateAlternateColorCodes('&', String.valueOf(config.getConfigOption("bridgeMessageFormat.shownInGame"))), new HashMap<String, String>()
+        {{
+            put("{name}", finalName);
+            put("{displayName}", finalName);
+            put("{msg}", ChatColor.GREEN + "> " + finalMsg);
+        }});
+    }
+
+    /** Splits a bridged in-game message into name (group 1) and text (group 2), or returns null if it isn't one. */
+    private Matcher matchInGameMessage(String msg)
+    {
+        try
+        {
+            Matcher matcher = Pattern.compile(config.getString("replies.processRegex", "^\\[[^\\]]+\\]\\s+([a-zA-Z0-9_]+):\\s*(.*)")).matcher(msg);
+            if (matcher.find() && matcher.groupCount() >= 2) return matcher;
+        } catch (PatternSyntaxException ex) {
+            System.out.println("[Bridgecord] Invalid replies.processRegex: " + ex.getMessage());
+        }
+        Matcher withoutPrefix = PLAYER_WITHOUT_PREFIX.matcher(msg);
+        return withoutPrefix.find() ? withoutPrefix : null;
     }
 
     /** Removes color codes and line breaks, which in-game chat can't display. */

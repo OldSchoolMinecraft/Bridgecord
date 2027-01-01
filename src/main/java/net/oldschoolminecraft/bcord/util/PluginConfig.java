@@ -59,7 +59,6 @@ public class PluginConfig extends Configuration
         generateConfigOption("noWhitelistMsg", "&cWhitelist mode is on! [&eos-mc.net/discord&c]");
 
         generateConfigOption("replies.showInGame", true);
-        generateConfigOption("replies.process", false);
         generateConfigOption("replies.processRegex", "^\\[[^\\]]+\\]\\s+([a-zA-Z0-9_]+):\\s*(.*)");
 
         generateConfigOption("discordLinking.dataSource", "remote");
